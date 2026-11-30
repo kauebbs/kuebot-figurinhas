@@ -135,6 +135,7 @@ Mande **`!menu`** no WhatsApp para ver tudo a qualquer momento.
 |---|---|---|
 | `!fig` | Foto, vídeo ou GIF → figurinha | `!fig redondo 2-6 bom dia` |
 | `!figsom` | Figurinha **com som** 🔊 | `!figsom 3-8` |
+| `!figlonga` | Figurinha com som **com mais tempo** | `!figlonga` |
 | `!texto` | Figurinha só de texto | `!texto azul sextou` |
 | `!animado` | Texto animado | `!animado neon boa noite` |
 | `!gif` | Vídeo/figurinha animada → GIF | `!gif 0-5` |
@@ -142,7 +143,7 @@ Mande **`!menu`** no WhatsApp para ver tudo a qualquer momento.
 | `!renomear` | Troca pacote e autor | `!renomear Pack \| Eu` |
 | `!menu` | Lista de comandos | `!menu` |
 
-**Atalhos:** `!s` / `!sticker` = `!fig` · `!fs` = `!figsom` · `!attp` = `!animado` · `!ttp` = `!texto`
+**Atalhos:** `!s` / `!sticker` = `!fig` · `!fs` = `!figsom` · `!fl` = `!figlonga` · `!attp` = `!animado` · `!ttp` = `!texto`
 
 ### 🖼️ `!fig` — foto, vídeo ou GIF → figurinha
 
@@ -179,14 +180,15 @@ A figurinha chega com o ícone 🔊 e **toca o som quando alguém clica nela**.
 | modo · trecho · cor · legenda | As mesmas do `!fig` (o trecho escolhe o pedaço do **som**) |
 | `parada` | O vídeo vira figurinha **parada** e aceita até **10 s** de som |
 | `separado` | Figurinha e som em **mensagens separadas** (o som como mensagem de voz) |
-| `longo` 🧪 | **Experimental:** até **10 s** na animada e **20 s** na parada. Pode não tocar em alguns aparelhos |
+| `longo` | Mais tempo de som: até **10 s** na animada e **20 s** na parada. Atalho: **`!figlonga`** (ou `!fl`). Como passa do limite oficial do WhatsApp, pode não tocar em alguns aparelhos |
 
 ```text
 !figsom
 !figsom 3-8
 !figsom parada 0-10
 !figsom redondo BOOM
-!figsom longo
+!figlonga
+!fl parada 0-20
 !figsom https://www.myinstants.com/pt/instant/vine-boom-sound-70972/
 ```
 
@@ -352,7 +354,7 @@ A sessão fica em `%LOCALAPPDATA%\kuebot`, **fora do projeto** de propósito: se
 
 <br>
 
-- Se usou `longo`, tente sem: o WhatsApp foi feito para até 5 s (animada) e 10 s (parada).
+- Se usou `!figlonga` (ou `longo`), tente com o `!figsom` normal: o WhatsApp foi feito para até 5 s (animada) e 10 s (parada).
 - Confira se o vídeo tem som de verdade; GIFs do WhatsApp nunca têm.
 - Use `separado` para mandar figurinha e som em mensagens separadas, que funciona em qualquer WhatsApp.
 </details>

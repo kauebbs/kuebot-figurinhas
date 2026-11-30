@@ -171,53 +171,33 @@ async function sendSticker(message, webp, { name, author } = {}) {
 // Comandos
 // ---------------------------------------------------------------------------
 
-const MENU = `🤖 *kuebot — comandos*
+const MENU = `🤖 *kuebot*
 
-🖼️ *${P}fig* — foto, vídeo ou GIF → figurinha
-   Envie com a legenda ou responda a uma mídia.
-   Opções (podem ser combinadas, sempre no começo):
-   • modo: _esticar_ (padrão), _cortar_, _ajustar_, _redondo_
-   • trecho do vídeo: _3-8_ (do 3s ao 8s) ou _4s_ (só 4s)
-   • cor da legenda: _amarelo_, _vermelho_, _azul_...
-   • o resto vira *legenda*
-   Ex.: ${P}fig redondo 2-6 bom dia grupo
+🖼️ *Figurinhas*
+*${P}fig* — foto, vídeo ou GIF
+*${P}texto* frase — só texto
+*${P}animado* frase — texto animado
 
-🔊 *${P}figsom* — figurinha com som 🔊
-   Responda a um vídeo (usa o som dele), mande uma
-   foto/vídeo com a legenda respondendo a um áudio, ou
-   cole um link do MyInstants.
-   Animada: até 5s de som · parada: até 10s
-   Aceita as opções do ${P}fig. Ex.: ${P}figsom 3-8
-   _${P}figsom parada_ — vídeo vira figurinha parada (até 10s)
-   _${P}figsom longo_ — 🧪 até 10s animada / 20s parada (pode não tocar)
-   _${P}figsom separado_ — figurinha e som em mensagens separadas
+🔊 *Com som*
+*${P}figsom* — com o som do vídeo, de um áudio ou do MyInstants
+*${P}figlonga* — com mais tempo de som
 
-🔤 *${P}texto* frase — figurinha só de texto
-   Ex.: ${P}texto amarelo sextou!
+🔁 *Converter*
+*${P}gif* — vídeo ou figurinha → GIF
+*${P}img* — figurinha → imagem
+*${P}renomear* Pacote | Autor
 
-✨ *${P}animado* [efeito] frase — figurinha de texto animada
-   Efeitos: ${conv.EFFECTS.join(', ')}
-   Ex.: ${P}animado tremer SOCORRO
+✏️ *Opções* _(no começo, depois do comando)_
+redondo · cortar · ajustar · _3-8_ (trecho) · _amarelo_ (cor)
+O resto vira legenda. Ex.: _${P}fig redondo 2-6 bom dia_
 
-🎞️ *${P}gif* — vídeo ou figurinha animada → GIF
-   Responda ao vídeo/figurinha. Aceita trecho (_2-7_).
-   Use _${P}gif arquivo_ para receber o arquivo .gif
-
-🖼️ *${P}img* — figurinha → imagem (responda à figurinha)
-
-🏷️ *${P}renomear* Pacote | Autor — troca o nome/autor da figurinha respondida
-
-❓ *${P}menu* — mostra esta lista`;
+_Responda a uma mídia com o comando, não precisa reenviar._`;
 
 const OWNER_MENU = `
 
-🔐 *Só você (dono do número) vê isto:*
-🟢 *${P}ligar* — liga o bot neste chat
-   _${P}ligar 2h_ — liga por 2 horas (aceita 30m, 1h30, 1d)
-   _${P}ligar tudo_ — liga em todos os chats
-🔴 *${P}desligar* — desliga neste chat (_${P}desligar tudo_ desliga geral)
-📋 *${P}status* — onde o bot está ligado
-${config.ownerAlwaysAllowed ? '\n_Seus próprios comandos funcionam mesmo com o bot desligado._' : ''}`;
+🔐 *Só você*
+*${P}ligar* · *${P}ligar 2h* · *${P}ligar tudo*
+*${P}desligar* · *${P}status*`;
 
 const commands = {};
 function command(names, handler) {
@@ -317,11 +297,10 @@ async function sendStickerPlusVoice(message, webp, voiceNote) {
 }
 
 const SOUND_HELP = `🔊 *Figurinha com som*\n`
-    + `• Responda a um *vídeo* com *${P}figsom* (usa o som do vídeo)\n`
-    + `• Mande uma *foto/vídeo* com a legenda *${P}figsom* respondendo a um *áudio*\n`
-    + `• Ou cole um link do *MyInstants*: *${P}figsom https://www.myinstants.com/...*\n`
-    + `Animada: até ${config.sound.animatedMaxDuration}s de som · parada: até ${config.sound.maxDuration}s\n`
-    + `🧪 *longo*: até ${config.sound.longAnimatedMaxDuration}s animada · ${config.sound.longMaxDuration}s parada (experimental)`;
+    + `↩️ Responda a um *vídeo* com *${P}figsom*\n`
+    + `🖼️ Ou mande uma *foto* com *${P}figsom* respondendo a um *áudio*\n`
+    + `🔗 Ou cole um link do *MyInstants* junto\n`
+    + `⏱️ *${P}figlonga* para mais tempo de som`;
 
 command(['figsom', 'figaudio', 'somfig', 'fs', 'som'], async (message, rawText) => {
     // Link do MyInstants pode vir em qualquer lugar do texto
@@ -415,13 +394,8 @@ command(['figsom', 'figaudio', 'somfig', 'fs', 'som'], async (message, rawText) 
                 isAnimated: animated, side, name: config.stickerName, author: config.stickerAuthor,
             });
             console.log(`Figurinha com som enviada${sent && sent.hasAudio ? '' : ' (sem confirmação do áudio)'}`);
-            const seconds = Math.round(oggOpusSeconds(voiceNote) * 10) / 10;
-            if (long && seconds > normalMax) {
-                await reply(message, `🧪 Figurinha longa (${seconds}s de som) é *experimental*: o WhatsApp foi feito para até ${normalMax}s `
-                    + `em figurinha ${animated ? 'animada' : 'parada'}. Se aparecer "Couldn't play sticker sound", mande sem o *longo*.`);
-            } else if (wanted > maxDuration) {
-                await reply(message, `✂️ Usei ${maxDuration}s de som (máximo ${long ? 'do modo longo' : 'do WhatsApp'} para figurinha ${animated ? 'animada' : 'parada'}).`
-                    + (!long ? ` Use *${P}figsom longo* para tentar mais (experimental).` : ''));
+            if (!long && wanted > maxDuration) {
+                await reply(message, `✂️ Usei ${maxDuration}s de som. Para mais tempo, use *${P}figlonga*.`);
             }
             return;
         } catch (err) {
@@ -434,6 +408,11 @@ command(['figsom', 'figaudio', 'somfig', 'fs', 'som'], async (message, rawText) 
         }
     }
     await sendStickerPlusVoice(message, webp, voiceNote);
+});
+
+// Atalho: figurinha com som longa (= !figsom longo)
+command(['figlonga', 'figlongo', 'fl', 'somlongo', 'figsomlonga', 'figsomlongo'], async (message, raw) => {
+    await commands.figsom(message, `longo ${raw}`.trim());
 });
 
 command(['texto', 'ttp', 'txt'], async (message, raw) => {
