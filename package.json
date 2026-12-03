@@ -1,6 +1,6 @@
 {
   "name": "stickerwppmaker",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Bot de WhatsApp que cria figurinhas (fotos, vídeos, GIFs e texto animado) e GIFs",
   "main": "index.js",
   "scripts": {

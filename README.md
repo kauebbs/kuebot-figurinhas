@@ -9,7 +9,7 @@
 ![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![WhatsApp](https://img.shields.io/badge/WhatsApp-Web-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)
 ![FFmpeg](https://img.shields.io/badge/FFmpeg-incluso-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-2.3.1-8a2be2?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-2.3.2-8a2be2?style=for-the-badge)
 
 [**Começo rápido**](#começo-rápido) · [**Comandos**](#comandos) · [**Figurinha com som**](#-figsom--figurinha-com-som) · [**Hospedar de graça**](#hospedagem-gratuita-24h) · [**Problemas**](#problemas-comuns)
 

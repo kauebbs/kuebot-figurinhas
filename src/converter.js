@@ -311,8 +311,8 @@ const SOUND_ANIM_ATTEMPTS = [
 
 // WebP animado com cada quadro INTEIRO (512x512, sem mistura com o anterior), como faz a
 // extensão WhatsApp Audio Stickers. O libwebp normal guarda só o pedaço que mudou e mistura
-// com o quadro anterior; o player de figurinha com som do WhatsApp Web/Desktop não remonta
-// isso direito e a figurinha aparece "lavada", com blocos brancos.
+// com o quadro anterior; o WhatsApp Web/Desktop (dez/2026) não remonta isso direito e a
+// figurinha animada aparece "lavada", com blocos brancos. Vale para todas as animadas.
 const riffChunks = (buf) => {
     const out = [];
     for (let o = 12; o + 8 <= buf.length;) {
@@ -357,7 +357,7 @@ async function fullFrameAnimatedWebp(frames, delays, quality) {
     return Buffer.concat([head, body]);
 }
 
-async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPTS, { fullFrames = false } = {}) {
+async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPTS) {
     const maxBytes = config.animated.maxKB * 1024;
     const frames = await Promise.all(framePaths.map((f) => fs.readFile(f)));
     const totalMs = Math.round((frames.length * 1000) / sourceFps);
@@ -377,9 +377,7 @@ async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPT
         // Tempo de cada quadro somando exatamente a duração original (sem ganhar nem perder ms)
         const keptMs = Math.round(totalMs * (keepCount / frames.length));
         const delay = picked.map((_, k) => Math.round(((k + 1) * keptMs) / picked.length) - Math.round((k * keptMs) / picked.length));
-        out = fullFrames
-            ? await fullFrameAnimatedWebp(picked, delay, att.q)
-            : await sharp(picked, { join: { animated: true } }).webp({ quality: att.q, effort: 4, loop: 0, delay }).toBuffer();
+        out = await fullFrameAnimatedWebp(picked, delay, att.q);
         if (out.length <= maxBytes) break;
     }
     return out;
@@ -443,11 +441,7 @@ async function videoToSticker(buffer, mimetype, { mode = 'esticar', caption = ''
 
         const files = (await fs.readdir(framesDir)).filter((f) => f.endsWith('.png')).sort();
         if (!files.length) throw new Error('Nenhum quadro extraído (o início escolhido passa do fim do vídeo?)');
-        return encodeAnimatedWebp(
-            files.map((f) => path.join(framesDir, f)), FPS,
-            keepDuration ? SOUND_ANIM_ATTEMPTS : ANIM_ATTEMPTS,
-            { fullFrames: keepDuration }, // keepDuration = figurinha com som
-        );
+        return encodeAnimatedWebp(files.map((f) => path.join(framesDir, f)), FPS, keepDuration ? SOUND_ANIM_ATTEMPTS : ANIM_ATTEMPTS);
     });
 }
 
