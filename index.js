@@ -493,8 +493,12 @@ client.on('auth_failure', (msg) => console.error('Falha na autenticação:', msg
 const DIAG_FILE = path.join(__dirname, 'diagnostico.png');
 let watchdog = null;
 
+let isReady = false;
+let syncKicked = false;
+
 function startWatchdog() {
     stopWatchdog();
+    syncKicked = false;
     const t0 = Date.now();
     watchdog = setInterval(async () => {
         const secs = Math.round((Date.now() - t0) / 1000);
@@ -514,6 +518,13 @@ function startWatchdog() {
             if (!info.state && /\/login/.test(info.url)) {
                 console.log('      (WhatsApp Web na página /login/ nova: esta versão não funciona com a biblioteca, vou tentar outra)');
             }
+            // Versões novas do WhatsApp Web às vezes não avisam "sincronizado" (hasSynced) e a
+            // biblioteca nunca fica pronta. Conectado há 15s sem ficar pronto: dá o aviso que faltou.
+            if (info.state === 'CONNECTED' && !isReady && !syncKicked && secs >= 15) {
+                syncKicked = true;
+                console.log('      (conectado mas não ficou pronto; avisando a biblioteca que já sincronizou)');
+                await page.evaluate(() => window.onAppStateHasSyncedEvent && window.onAppStateHasSyncedEvent());
+            }
             await page.screenshot({ path: DIAG_FILE });
         } catch (err) {
             console.log(`  ... ${secs}s | página ocupada (${String(err.message).slice(0, 80)})`);
@@ -527,6 +538,7 @@ function stopWatchdog() {
 }
 
 client.on('ready', () => {
+    isReady = true;
     stopWatchdog();
     console.log('Bot conectado!');
     const st = access.status();
@@ -612,6 +624,22 @@ function webVersionOrder() {
 }
 let starting = false;
 
+// O initialize() termina antes do "ready"; se o WhatsApp Web conectar mas nunca ficar pronto,
+// falha esta tentativa para o start() tentar a próxima versão
+function waitReadyOrQr(ms) {
+    return new Promise((resolve, reject) => {
+        if (isReady) return resolve();
+        const done = () => { clearTimeout(timer); client.off('ready', done); client.off('qr', done); resolve(); };
+        const timer = setTimeout(() => {
+            client.off('ready', done);
+            client.off('qr', done);
+            reject(new Error('o WhatsApp Web conectou, mas o bot não ficou pronto'));
+        }, ms);
+        client.once('ready', done);
+        client.once('qr', done);
+    });
+}
+
 async function start(attempt = 1) {
     if (starting) return;
     starting = true;
@@ -621,9 +649,11 @@ async function start(attempt = 1) {
     const versions = webVersionOrder();
     const version = applyWebVersion(versions[Math.min(attempt - 1, versions.length - 1)]);
     console.log(`Navegador: ${chromePath || 'Chromium do puppeteer'} | WhatsApp Web: ${version}`);
+    isReady = false;
     startWatchdog();
     try {
         await client.initialize();
+        await waitReadyOrQr(config.loadTimeoutMs + 30000);
         starting = false;
     } catch (err) {
         starting = false;

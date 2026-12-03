@@ -309,7 +309,55 @@ const SOUND_ANIM_ATTEMPTS = [
     { fps: 5, q: 15, side: 192 },
 ];
 
-async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPTS) {
+// WebP animado com cada quadro INTEIRO (512x512, sem mistura com o anterior), como faz a
+// extensão WhatsApp Audio Stickers. O libwebp normal guarda só o pedaço que mudou e mistura
+// com o quadro anterior; o player de figurinha com som do WhatsApp Web/Desktop não remonta
+// isso direito e a figurinha aparece "lavada", com blocos brancos.
+const riffChunks = (buf) => {
+    const out = [];
+    for (let o = 12; o + 8 <= buf.length;) {
+        const size = buf.readUInt32LE(o + 4);
+        out.push({ fourcc: buf.toString('ascii', o, o + 4), data: buf.subarray(o + 8, o + 8 + size) });
+        o += 8 + size + (size & 1);
+    }
+    return out;
+};
+const riffChunk = (fourcc, data) => {
+    const b = Buffer.alloc(8 + data.length + (data.length & 1));
+    b.write(fourcc, 0, 'ascii');
+    b.writeUInt32LE(data.length, 4);
+    data.copy(b, 8);
+    return b;
+};
+const u24 = (b, o, v) => { b[o] = v & 255; b[o + 1] = (v >> 8) & 255; b[o + 2] = (v >> 16) & 255; };
+
+async function fullFrameAnimatedWebp(frames, delays, quality) {
+    const side = (await sharp(frames[0]).metadata()).width;
+    const encoded = await Promise.all(frames.map((f) => sharp(f).webp({ quality, effort: 4 }).toBuffer()));
+    let anyAlpha = false;
+    const anmf = encoded.map((still, i) => {
+        const parts = riffChunks(still).filter((c) => ['ALPH', 'VP8 ', 'VP8L'].includes(c.fourcc));
+        if (parts.some((c) => c.fourcc !== 'VP8 ')) anyAlpha = true;
+        const hdr = Buffer.alloc(16); // x = y = 0
+        u24(hdr, 6, side - 1);
+        u24(hdr, 9, side - 1);
+        u24(hdr, 12, Math.max(1, Math.min(0xffffff, delays[i])));
+        hdr[15] = 0x02; // sem mistura, sem descarte: cada quadro substitui o anterior
+        return riffChunk('ANMF', Buffer.concat([hdr, ...parts.map((c) => riffChunk(c.fourcc, c.data))]));
+    });
+    const vp8x = Buffer.alloc(10);
+    vp8x[0] = 0x02 | (anyAlpha ? 0x10 : 0); // animação (+ alfa)
+    u24(vp8x, 4, side - 1);
+    u24(vp8x, 7, side - 1);
+    const body = Buffer.concat([riffChunk('VP8X', vp8x), riffChunk('ANIM', Buffer.alloc(6)), ...anmf]); // fundo transparente, loop infinito
+    const head = Buffer.alloc(12);
+    head.write('RIFF', 0, 'ascii');
+    head.writeUInt32LE(4 + body.length, 4);
+    head.write('WEBP', 8, 'ascii');
+    return Buffer.concat([head, body]);
+}
+
+async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPTS, { fullFrames = false } = {}) {
     const maxBytes = config.animated.maxKB * 1024;
     const frames = await Promise.all(framePaths.map((f) => fs.readFile(f)));
     const totalMs = Math.round((frames.length * 1000) / sourceFps);
@@ -329,9 +377,9 @@ async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPT
         // Tempo de cada quadro somando exatamente a duração original (sem ganhar nem perder ms)
         const keptMs = Math.round(totalMs * (keepCount / frames.length));
         const delay = picked.map((_, k) => Math.round(((k + 1) * keptMs) / picked.length) - Math.round((k * keptMs) / picked.length));
-        out = await sharp(picked, { join: { animated: true } })
-            .webp({ quality: att.q, effort: 4, loop: 0, delay })
-            .toBuffer();
+        out = fullFrames
+            ? await fullFrameAnimatedWebp(picked, delay, att.q)
+            : await sharp(picked, { join: { animated: true } }).webp({ quality: att.q, effort: 4, loop: 0, delay }).toBuffer();
         if (out.length <= maxBytes) break;
     }
     return out;
@@ -395,7 +443,11 @@ async function videoToSticker(buffer, mimetype, { mode = 'esticar', caption = ''
 
         const files = (await fs.readdir(framesDir)).filter((f) => f.endsWith('.png')).sort();
         if (!files.length) throw new Error('Nenhum quadro extraído (o início escolhido passa do fim do vídeo?)');
-        return encodeAnimatedWebp(files.map((f) => path.join(framesDir, f)), FPS, keepDuration ? SOUND_ANIM_ATTEMPTS : ANIM_ATTEMPTS);
+        return encodeAnimatedWebp(
+            files.map((f) => path.join(framesDir, f)), FPS,
+            keepDuration ? SOUND_ANIM_ATTEMPTS : ANIM_ATTEMPTS,
+            { fullFrames: keepDuration }, // keepDuration = figurinha com som
+        );
     });
 }
 
