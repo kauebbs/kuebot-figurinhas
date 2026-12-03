@@ -273,12 +273,12 @@ function modeFilter(mode) {
     switch (mode) {
         case 'cortar':
         case 'redondo':
-            return `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase:flags=lanczos,crop=${SIZE}:${SIZE}`;
+            return `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase:flags=bicubic,crop=${SIZE}:${SIZE}`;
         case 'ajustar':
-            return `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${SIZE}:${SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`;
+            return `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease:flags=bicubic,pad=${SIZE}:${SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`;
         case 'esticar':
         default:
-            return `scale=${SIZE}:${SIZE}:flags=lanczos`;
+            return `scale=${SIZE}:${SIZE}:flags=bicubic`;
     }
 }
 
@@ -362,7 +362,7 @@ async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPT
     const frames = await Promise.all(framePaths.map((f) => fs.readFile(f)));
     const totalMs = Math.round((frames.length * 1000) / sourceFps);
     let out;
-    for (const att of attempts) {
+    for (const [n, att] of attempts.entries()) {
         const fps = Math.min(att.fps, sourceFps);
         const keepCount = Math.max(1, Math.round(frames.length * (att.durFactor || 1)));
         let picked = [];
@@ -377,6 +377,14 @@ async function encodeAnimatedWebp(framePaths, sourceFps, attempts = ANIM_ATTEMPT
         // Tempo de cada quadro somando exatamente a duração original (sem ganhar nem perder ms)
         const keptMs = Math.round(totalMs * (keepCount / frames.length));
         const delay = picked.map((_, k) => Math.round(((k + 1) * keptMs) / picked.length) - Math.round((k * keptMs) / picked.length));
+        // Comprimir tudo é caro (servidor fraco): estima o tamanho por uma amostra de quadros
+        // e só comprime de verdade a primeira tentativa que deve caber
+        if (n < attempts.length - 1 && picked.length > 12) {
+            const sample = Array.from({ length: 12 }, (_, k) => picked[Math.floor((k * picked.length) / 12)]);
+            const sizes = await Promise.all(sample.map((f) => sharp(f).webp({ quality: att.q, effort: 4 }).toBuffer()));
+            const estimate = (sizes.reduce((a, b) => a + b.length, 0) / sizes.length + 40) * picked.length;
+            if (estimate > maxBytes * 0.95) continue;
+        }
         out = await fullFrameAnimatedWebp(picked, delay, att.q);
         if (out.length <= maxBytes) break;
     }
@@ -436,6 +444,7 @@ async function videoToSticker(buffer, mimetype, { mode = 'esticar', caption = ''
             '-t', String(dur),
             '-an',
             '-frames:v', String(Math.ceil(dur * FPS)),
+            '-compression_level', '1',
             path.join(framesDir, 'f_%04d.png'),
         ]);
 
