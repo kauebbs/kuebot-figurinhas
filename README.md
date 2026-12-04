@@ -440,9 +440,10 @@ src/
 deploy/setup-servidor.sh  ☁️  instala tudo num servidor Linux
 ecosystem.config.js       ♻️  pm2 para manter o bot no ar
 docs/SPRINTS.md           🗺️  planejamento por sprints e roteiros de teste
+docs/DIVULGACAO.md        📣 kit de divulgação (textos, roteiros e plano de lançamento)
 ```
 
-🗺️ **Próximos passos:** o plano de evolução do bot está em [docs/SPRINTS.md](docs/SPRINTS.md). O trabalho novo entra na branch `development` e vai para a `main` depois de testado.
+🗺️ **Próximos passos:** o plano de evolução do bot está em [docs/SPRINTS.md](docs/SPRINTS.md) e o kit de lançamento em [docs/DIVULGACAO.md](docs/DIVULGACAO.md). O trabalho novo entra na branch `development` e vai para a `main` depois de testado.
 
 **Feito com** [whatsapp-web.js](https://github.com/wwebjs/whatsapp-web.js) (WhatsApp Web num navegador escondido) · [sharp](https://sharp.pixelplumbing.com/) (figurinhas, legendas e WebP animado) · [FFmpeg](https://ffmpeg.org/) (vídeo, áudio e GIF).
 
