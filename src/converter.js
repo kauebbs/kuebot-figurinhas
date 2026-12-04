@@ -26,18 +26,29 @@ function resolveFfmpeg() {
 
 const FFMPEG = resolveFfmpeg();
 
-function runFfmpeg(args) {
+class FfmpegTimeoutError extends Error {}
+
+// Roda o FFmpeg e encerra o processo se passar do tempo limite
+// (um arquivo estranho pode travá-lo para sempre e congelar a fila)
+function runFfmpeg(args, { timeoutMs = config.ffmpegTimeoutMs } = {}) {
     return new Promise((resolve, reject) => {
         const proc = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true });
         let stderr = '';
-        proc.stderr.on('data', (d) => { stderr += d.toString(); });
+        let timedOut = false;
+        const timer = timeoutMs > 0
+            ? setTimeout(() => { timedOut = true; proc.kill('SIGKILL'); }, timeoutMs)
+            : null;
+        proc.stderr.on('data', (d) => { stderr = (stderr + d.toString()).slice(-4000); });
         proc.on('error', (err) => {
+            clearTimeout(timer);
             if (err.code === 'ENOENT') {
                 reject(new Error('FFmpeg não encontrado. Rode "npm install" ou instale o FFmpeg (winget install ffmpeg).'));
             } else reject(err);
         });
         proc.on('close', (code) => {
-            if (code === 0) resolve();
+            clearTimeout(timer);
+            if (timedOut) reject(new FfmpegTimeoutError(`FFmpeg passou de ${Math.round(timeoutMs / 1000)}s e foi encerrado`));
+            else if (code === 0) resolve();
             else reject(new Error(`FFmpeg falhou (código ${code}): ${stderr.trim().slice(-600)}`));
         });
     });
@@ -717,4 +728,5 @@ module.exports = {
     findLoudestStart,
     loudestWindowStart,
     NoAudioError,
+    FfmpegTimeoutError,
 };

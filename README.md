@@ -259,7 +259,7 @@ O kuebot foi feito para rodar no seu **número pessoal** sem que qualquer pessoa
 
 - Nos chats desligados, comandos de outras pessoas são **ignorados em silêncio**.
 - **Seus** comandos funcionam em qualquer chat, mesmo com o bot desligado (`OWNER_ALWAYS_ALLOWED=false` muda isso).
-- O que está ligado fica salvo em `bot-estado.json` e continua igual depois de reiniciar.
+- O que está ligado fica salvo em `bot-estado.json` (na pasta de dados, `BOT_DATA_DIR`) e continua igual depois de reiniciar.
 
 ---
 
@@ -308,12 +308,17 @@ $env:STICKER_AUTHOR="MeuNome"; $env:STICKER_NAME="MeuPack"; npm start
 | `GIF_MAX_DURATION` | `15` | Duração máxima do `!gif` (s) |
 | `GIF_WIDTH` | `480` | Largura dos GIFs gerados (px) |
 | `MAX_CONCURRENT` | `2` | Quantas mídias processar ao mesmo tempo |
+| `MAX_PENDING_PER_USER` | `2` | Pedidos na fila por pessoa (os seus não contam) |
+| `MAX_QUEUE` | `20` | Pedidos esperando na fila no total |
+| `MAX_MEDIA_MB` | `30` | Mídias maiores que isso são recusadas antes de baixar (MB) |
+| `FFMPEG_TIMEOUT_MS` | `90000` | Tempo máximo de cada conversão do FFmpeg (ms) |
+| `JOB_TIMEOUT_MS` | `300000` | Tempo máximo de um pedido inteiro (ms) |
 | `LOW_MEMORY` | `false` | `true` deixa o navegador mais econômico (servidores com 1 GB) |
 | `WA_WEB_VERSION` | versões fixadas | Versão do WhatsApp Web (várias separadas por vírgula) ou `latest` |
 | `LOAD_TIMEOUT_MS` | `60000` | Quanto esperar o WhatsApp Web carregar antes de tentar de novo (ms) |
 | `HEADLESS` | `true` | `false` mostra a janela do navegador (para investigar problemas) |
-| `BOT_DATA_DIR` | `%LOCALAPPDATA%\kuebot` | Onde ficam a sessão do WhatsApp e o cache |
-| `BOT_STATE_FILE` | `bot-estado.json` | Onde fica salvo em quais chats o bot está ligado |
+| `BOT_DATA_DIR` | `%LOCALAPPDATA%\kuebot` | Onde ficam a sessão do WhatsApp, o cache, o `bot-estado.json` e o `diagnostico.png` |
+| `BOT_STATE_FILE` | `bot-estado.json` na pasta de dados | Onde fica salvo em quais chats o bot está ligado |
 | `CHROME_PATH` | automático | Caminho do Chrome/Edge (`none` força o navegador padrão) |
 | `FFMPEG_PATH` | automático | Caminho de outro FFmpeg, se quiser |
 
@@ -330,7 +335,7 @@ $env:STICKER_AUTHOR="MeuNome"; $env:STICKER_NAME="MeuPack"; npm start
 
 Em 23/11/2026 o WhatsApp Web mudou e o `whatsapp-web.js` parou de gerar o QR Code ([issue #201988](https://github.com/wwebjs/whatsapp-web.js/issues/201988)). O bot contorna isso carregando uma versão do WhatsApp Web anterior à mudança e, se não der certo, tenta as próximas.
 
-Enquanto carrega, o terminal mostra o progresso a cada 10 segundos e salva uma captura da tela do navegador em `diagnostico.png`. Quando a biblioteca for corrigida:
+Enquanto carrega, o terminal mostra o progresso a cada 10 segundos e salva uma captura da tela do navegador em `diagnostico.png` (na pasta de dados, `BOT_DATA_DIR`). Quando a biblioteca for corrigida:
 ```bash
 npm update whatsapp-web.js
 set WA_WEB_VERSION=latest&& npm start
@@ -412,7 +417,7 @@ ecosystem.config.js       ♻️  pm2 para manter o bot no ar
 
 **Créditos da figurinha com som:** o envio segue a extensão [WhatsApp Audio Stickers](https://github.com/KaraBala10/whatsapp-audio-stickers) (MIT); as regras de duração vêm do [ZapSticks do Caos](https://github.com/ivandneto/zapsticks-do-caos) (MIT); a escolha do trecho mais alto e o MyInstants foram inspirados no [StikSound](https://github.com/SilverFeit/StikSound) (MIT OR Apache-2.0).
 
-🔒 **Privacidade:** a sessão do WhatsApp, o `bot-estado.json` e o `diagnostico.png` ficam só no seu computador e estão fora do Git.
+🔒 **Privacidade:** a sessão do WhatsApp, o `bot-estado.json` e o `diagnostico.png` ficam só no seu computador, na pasta de dados (`BOT_DATA_DIR`), fora do projeto e do Git.
 
 ---
 

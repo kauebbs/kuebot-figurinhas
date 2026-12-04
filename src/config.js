@@ -45,6 +45,19 @@ module.exports = {
     // Quantas mídias processar ao mesmo tempo (use 1 em servidores pequenos)
     maxConcurrent: Number(process.env.MAX_CONCURRENT || 2),
 
+    // Limites da fila (seus próprios comandos não contam):
+    // pedidos esperando por pessoa e pedidos esperando no total
+    maxPendingPerUser: Number(process.env.MAX_PENDING_PER_USER || 2),
+    maxQueue: Number(process.env.MAX_QUEUE || 20),
+
+    // Mídias maiores que isto são recusadas antes de baixar (MB)
+    maxMediaMB: Number(process.env.MAX_MEDIA_MB || 30),
+
+    // Tempo máximo de cada execução do FFmpeg e de um pedido inteiro (ms).
+    // Sem isso, um arquivo que trava o FFmpeg congela a fila para todo mundo.
+    ffmpegTimeoutMs: Number(process.env.FFMPEG_TIMEOUT_MS || 90000),
+    jobTimeoutMs: Number(process.env.JOB_TIMEOUT_MS || 300000),
+
     // LOW_MEMORY=true deixa o navegador mais econômico (para servidores com 1 GB de RAM)
     lowMemory: (process.env.LOW_MEMORY || 'false').toLowerCase() === 'true',
 
@@ -52,7 +65,8 @@ module.exports = {
     // Se vazio, o bot tenta achar o Chrome automaticamente.
     chromePath: process.env.CHROME_PATH || '',
 
-    // Onde ficam a sessão do WhatsApp e o cache (fora do OneDrive de propósito)
+    // Onde ficam a sessão do WhatsApp, o cache, o bot-estado.json e o diagnostico.png
+    // (fora da pasta do projeto, que pode estar no OneDrive)
     dataDir: process.env.BOT_DATA_DIR || path.join(process.env.LOCALAPPDATA || os.homedir(), 'kuebot'),
 
     // Quanto tempo esperar o WhatsApp Web carregar (ms) antes de tentar de novo.

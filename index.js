@@ -81,27 +81,80 @@ const client = new Client({
 });
 
 // ---------------------------------------------------------------------------
-// Fila simples: evita travar o PC se chegarem muitos vídeos de uma vez
+// Fila: evita travar o PC se chegarem muitos vídeos de uma vez.
+// Cada pessoa pode ter poucos pedidos pendentes, e cada pedido tem tempo máximo.
 // ---------------------------------------------------------------------------
+
+class JobTimeoutError extends Error {}
 
 let running = 0;
 const queue = [];
-function enqueue(fn) {
+const pendingBy = new Map(); // quem pediu -> pedidos esperando ou rodando
+const warned = new Set();    // quem já foi avisado de que passou do limite
+
+const pendingOf = (key) => pendingBy.get(key) || 0;
+
+function release(key) {
+    const n = pendingOf(key) - 1;
+    if (n > 0) pendingBy.set(key, n);
+    else {
+        pendingBy.delete(key);
+        warned.delete(key);
+    }
+}
+
+// Se o pedido passar do tempo, a fila anda mesmo assim (o trabalho preso é abandonado)
+function withTimeout(promise, ms) {
+    if (!(ms > 0)) return promise;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new JobTimeoutError(`pedido passou de ${Math.round(ms / 1000)}s`)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function enqueue(fn, key) {
+    pendingBy.set(key, pendingOf(key) + 1);
     return new Promise((resolve, reject) => {
-        queue.push({ fn, resolve, reject });
+        queue.push({ fn, key, resolve, reject });
         pump();
     });
 }
+
 function pump() {
-    if (running >= config.maxConcurrent || !queue.length) return;
-    const { fn, resolve, reject } = queue.shift();
-    running++;
-    fn().then(resolve, reject).finally(() => { running--; pump(); });
+    while (running < config.maxConcurrent && queue.length) {
+        const job = queue.shift();
+        running++;
+        withTimeout(Promise.resolve().then(job.fn), config.jobTimeoutMs)
+            .then(job.resolve, job.reject)
+            .finally(() => { running--; release(job.key); pump(); });
+    }
+}
+
+// Quem mandou a mensagem (num grupo, "from" é o grupo e "author" é a pessoa)
+function senderOf(message) {
+    return message.fromMe ? 'dono' : (message.author || message.from);
 }
 
 // ---------------------------------------------------------------------------
 // Utilidades
 // ---------------------------------------------------------------------------
+
+const MAX_MEDIA_BYTES = config.maxMediaMB * 1024 * 1024;
+const tooBig = () => new UserError(`📦 Arquivo grande demais (máx. ${config.maxMediaMB} MB). Mande um vídeo mais curto ou corte um trecho antes.`);
+
+// Baixa a mídia de uma mensagem, recusando arquivos grandes ANTES de baixar
+// (o tamanho vem do WhatsApp em _data.size; se não vier, confere depois de baixar)
+async function downloadFrom(source) {
+    const declared = Number(source._data && source._data.size) || 0;
+    if (declared > MAX_MEDIA_BYTES) throw tooBig();
+    const media = await source.downloadMedia();
+    if (!media || !media.data) throw new UserError('Não consegui baixar essa mídia. Tente enviar de novo.');
+    const buffer = Buffer.from(media.data, 'base64');
+    if (buffer.length > MAX_MEDIA_BYTES) throw tooBig();
+    // Não guarda o base64: só o buffer (economiza memória em vídeos)
+    return { buffer, mimetype: media.mimetype || '' };
+}
 
 // Pega a mídia da própria mensagem ou da mensagem respondida
 async function getMedia(message) {
@@ -112,9 +165,7 @@ async function getMedia(message) {
         if (quoted && quoted.hasMedia) source = quoted;
     }
     if (!source) return null;
-    const media = await source.downloadMedia();
-    if (!media || !media.data) throw new UserError('Não consegui baixar essa mídia. Tente enviar de novo.');
-    return { media, buffer: Buffer.from(media.data, 'base64'), mimetype: media.mimetype || '' };
+    return downloadFrom(source);
 }
 
 // Baixa a mídia da própria mensagem E a da mensagem respondida (para combinar foto + áudio)
@@ -127,9 +178,7 @@ async function getAllMedia(message) {
     }
     const out = [];
     for (const src of sources) {
-        const media = await src.downloadMedia();
-        if (!media || !media.data) throw new UserError('Não consegui baixar essa mídia. Tente enviar de novo.');
-        const input = { media, buffer: Buffer.from(media.data, 'base64'), mimetype: media.mimetype || '' };
+        const input = await downloadFrom(src);
         input.kind = await mediaKind(input);
         out.push(input);
     }
@@ -490,7 +539,7 @@ client.on('auth_failure', (msg) => console.error('Falha na autenticação:', msg
 // uma captura da tela escondida do navegador em diagnostico.png
 // ---------------------------------------------------------------------------
 
-const DIAG_FILE = path.join(__dirname, 'diagnostico.png');
+const DIAG_FILE = path.join(config.dataDir, 'diagnostico.png');
 let watchdog = null;
 
 let isReady = false;
@@ -575,18 +624,46 @@ client.on('message_create', async (message) => {
     const allowed = access.isActive(chatOf(message)) || (message.fromMe && config.ownerAlwaysAllowed);
     if (!allowed) return;
 
+    // Limites da fila (não valem para você)
+    const who = senderOf(message);
+    if (!message.fromMe) {
+        if (pendingOf(who) >= config.maxPendingPerUser) {
+            await react(message, '✋');
+            // Avisa uma vez só, para o aviso não virar spam também
+            if (!warned.has(who)) {
+                warned.add(who);
+                await reply(message, `✋ Calma! Você já tem ${pendingOf(who)} pedido(s) na fila. Espere ficarem prontos para mandar mais.`).catch(() => {});
+            }
+            return;
+        }
+        if (queue.length >= config.maxQueue) {
+            await react(message, '😵');
+            await reply(message, '😵 Estou com muitos pedidos agora. Tente de novo daqui a pouco.').catch(() => {});
+            return;
+        }
+    }
+
     console.log(`\n--- ${P}${cmd.name} ${cmd.raw ? `(${cmd.raw}) ` : ''}---`);
     await react(message, '⏳');
     const started = Date.now();
 
+    // Se vai ter que esperar, diz quantos pedidos estão na frente
+    if (running >= config.maxConcurrent) {
+        const ahead = running + queue.length;
+        await reply(message, `⏳ Na fila: ${ahead} pedido${ahead > 1 ? 's' : ''} na sua frente.`).catch(() => {});
+    }
+
     try {
-        await enqueue(() => commands[cmd.name](message, cmd.raw));
+        await enqueue(() => commands[cmd.name](message, cmd.raw), who);
         await react(message, '✅');
         console.log(`Pronto em ${((Date.now() - started) / 1000).toFixed(1)}s`);
     } catch (err) {
         await react(message, '❌');
         if (err instanceof UserError) {
             await reply(message, err.message).catch(() => {});
+        } else if (err instanceof conv.FfmpegTimeoutError || err instanceof JobTimeoutError) {
+            console.warn('Tempo esgotado:', err.message);
+            await reply(message, '⌛ Essa mídia demorou demais para processar. Tente um trecho menor ou outro arquivo.').catch(() => {});
         } else {
             console.error('Erro ao processar:', err);
             await reply(message, '❌ Deu erro ao processar essa mídia. Tente outro arquivo ou um trecho menor.').catch(() => {});
@@ -594,8 +671,19 @@ client.on('message_create', async (message) => {
     }
 });
 
-client.on('disconnected', (reason) => {
+// Ao desconectar, a biblioteca às vezes fecha o navegador sozinha (sem esperar terminar) e às
+// vezes não fecha (ex.: LOGOUT). Abrir outro direto deixava um Chrome "órfão" ocupando memória,
+// então fecha o atual (destroy não faz nada se já estiver fechado) e só depois reabre.
+let reconnecting = false;
+client.on('disconnected', async (reason) => {
+    isReady = false;
+    if (reconnecting) return;
+    reconnecting = true;
+    stopWatchdog();
     console.log(`WhatsApp desconectado (${reason}). Reiniciando...`);
+    await new Promise((r) => setTimeout(r, 3000));
+    try { await client.destroy(); } catch (_) { /* navegador já fechado */ }
+    reconnecting = false;
     start();
 });
 

@@ -1,25 +1,47 @@
 // Controle de onde o bot responde.
 // O bot começa DESLIGADO em todos os chats. Só o dono do número (mensagens
 // enviadas por você mesmo) pode ligar/desligar. O estado fica salvo em
-// bot-estado.json, então sobrevive a reinícios.
+// bot-estado.json (na pasta de dados do bot), então sobrevive a reinícios.
 
 const fs = require('fs');
 const path = require('path');
+const config = require('./config');
 
-const STATE_FILE = process.env.BOT_STATE_FILE || path.join(__dirname, '..', 'bot-estado.json');
+// Versões antigas salvavam na pasta do projeto
+const LEGACY_FILE = path.join(__dirname, '..', 'bot-estado.json');
+const STATE_FILE = process.env.BOT_STATE_FILE || path.join(config.dataDir, 'bot-estado.json');
 
 let state = { global: null, chats: {} };
 
+// Traz o bot-estado.json antigo da pasta do projeto para a pasta de dados (uma vez só)
+function migrateLegacy() {
+    if (process.env.BOT_STATE_FILE || path.resolve(STATE_FILE) === path.resolve(LEGACY_FILE)) return;
+    try {
+        if (!fs.existsSync(LEGACY_FILE) || fs.existsSync(STATE_FILE)) return;
+        fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+        fs.copyFileSync(LEGACY_FILE, STATE_FILE);
+        fs.unlinkSync(LEGACY_FILE);
+        console.log(`Estado do bot movido para ${STATE_FILE}`);
+    } catch (err) {
+        console.warn('Não consegui mover o bot-estado.json antigo:', err.message);
+    }
+}
+
 function load() {
+    migrateLegacy();
     try {
         const data = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
         state = { global: data.global || null, chats: data.chats || {} };
     } catch (_) { /* primeiro uso: tudo desligado */ }
 }
 
+// Grava num arquivo temporário e renomeia: se o bot cair no meio, o arquivo não fica corrompido
 function save() {
     try {
-        fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
+        fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+        const tmp = `${STATE_FILE}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+        fs.renameSync(tmp, STATE_FILE);
     } catch (err) {
         console.warn('Não consegui salvar o estado do bot:', err.message);
     }
