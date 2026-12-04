@@ -1,3 +1,7 @@
+// Primeiro de tudo: guarda as linhas do console para o painel web mostrar
+const logs = require('./src/logbuffer');
+logs.install();
+
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const fs = require('fs');
@@ -8,8 +12,25 @@ const { parseOptions, parseCommand, normalize } = require('./src/parse');
 const access = require('./src/access');
 const { downloadMyInstants, findMyInstantsUrl, MyInstantsError } = require('./src/myinstants');
 const { sendSoundSticker: sendRealSoundSticker, SoundStickerError, oggOpusSeconds } = require('./src/soundsticker');
+const stats = require('./src/stats');
+const panel = require('./src/panel/server');
+const { version: BOT_VERSION } = require('./package.json');
 
 const P = config.prefix;
+
+// Estado da conexão, para o painel web
+const bot = {
+    state: 'iniciando', // iniciando | qr | autenticado | pronto | desconectado
+    stateAt: Date.now(),
+    qr: null,
+    qrAt: 0,
+    waVersion: null,
+};
+function setState(state) {
+    bot.state = state;
+    bot.stateAt = Date.now();
+    if (state !== 'qr') bot.qr = null;
+}
 
 // ---------------------------------------------------------------------------
 // Navegador: o Chromium que vem com o puppeteer não envia vídeos (sem H.264).
@@ -62,8 +83,10 @@ function browserArgs() {
 function applyWebVersion(version) {
     if (!version || version === 'latest') {
         client.options.webVersionCache = { type: 'local', path: path.join(config.dataDir, 'cache') };
+        bot.waVersion = 'mais recente';
         return 'mais recente';
     }
+    bot.waVersion = version;
     client.options.webVersion = version;
     client.options.webVersionCache = { type: 'remote', remotePath: config.waWebVersionUrl, strict: true };
     return version;
@@ -246,11 +269,15 @@ const OWNER_MENU = `
 
 🔐 *Só você*
 *${P}ligar* · *${P}ligar 2h* · *${P}ligar tudo*
-*${P}desligar* · *${P}status*`;
+*${P}desligar* · *${P}status* · *${P}stats*`;
 
 const commands = {};
+const canonical = {}; // apelido -> nome principal (para as estatísticas)
 function command(names, handler) {
-    for (const n of names) commands[n] = handler;
+    for (const n of names) {
+        commands[n] = handler;
+        canonical[n] = names[0];
+    }
 }
 
 command(['menu', 'ajuda', 'help', 'comandos'], async (message) => {
@@ -310,6 +337,23 @@ ownerCommand(['status', 'onde'], async (message) => {
     for (const entry of Object.values(st.chats)) lines.push(`💬 ${entry.name || 'chat'} — ${access.formatRemaining(entry)}`);
     const here = access.isActive(chatOf(message)) ? '🟢 ligado' : '🔴 desligado';
     await reply(message, `📋 *Status do bot*\nNeste chat: ${here}\n\n${lines.length ? lines.join('\n') : 'Desligado em todos os chats.'}`);
+});
+
+const pct = (part, total) => (total ? `${Math.round((part / total) * 100)}%` : '–');
+
+ownerCommand(['stats', 'estatisticas', 'uso'], async (message) => {
+    const st = stats.summary();
+    const top = st.commands.slice(0, 6).map((c) => `• *${P}${c.name}* — ${c.count} (${pct(c.ok, c.count)} ok${c.avgMs ? `, ${(c.avgMs / 1000).toFixed(1)}s` : ''})`);
+    const fails = Object.entries(st.failures).map(([k, n]) => `${k}: ${n}`).join(' · ');
+    const peak = st.hours.indexOf(Math.max(...st.hours));
+    await reply(message, [
+        '📊 *Estatísticas do bot*',
+        `Hoje: *${st.today.total}* pedidos (${pct(st.today.ok, st.today.total)} ok)`,
+        `Desde ${new Date(st.since).toLocaleDateString('pt-BR')}: *${st.total}* pedidos (${pct(st.ok, st.total)} ok)`,
+        st.total ? `Horário de pico: ${peak}h` : null,
+        top.length ? `\n*Mais usados*\n${top.join('\n')}` : null,
+        fails ? `\n*Falhas* — ${fails}` : null,
+    ].filter(Boolean).join('\n'));
 });
 
 // Monta a figurinha (estática ou animada) de acordo com o tipo da mídia
@@ -526,12 +570,17 @@ command(['renomear', 'rename', 'roubar', 'nome'], async (message, raw) => {
 
 client.on('qr', (qr) => {
     stopWatchdog();
+    setState('qr');
+    bot.qr = qr;
+    bot.qrAt = Date.now();
     qrcode.generate(qr, { small: true });
-    console.log('Escaneie o QR Code acima.');
+    console.log(config.panel.password
+        ? `Escaneie o QR Code acima (ou pelo painel web, na porta ${config.panel.port}).`
+        : 'Escaneie o QR Code acima.');
 });
 
 client.on('loading_screen', (percent, msg) => console.log(`Carregando conversas: ${percent}% ${msg || ''}`));
-client.on('authenticated', () => { console.log('QR Code aceito, carregando...'); startWatchdog(); });
+client.on('authenticated', () => { setState('autenticado'); console.log('QR Code aceito, carregando...'); startWatchdog(); });
 client.on('auth_failure', (msg) => console.error('Falha na autenticação:', msg));
 
 // ---------------------------------------------------------------------------
@@ -588,6 +637,7 @@ function stopWatchdog() {
 
 client.on('ready', () => {
     isReady = true;
+    setState('pronto');
     stopWatchdog();
     console.log('Bot conectado!');
     const st = access.status();
@@ -626,8 +676,10 @@ client.on('message_create', async (message) => {
 
     // Limites da fila (não valem para você)
     const who = senderOf(message);
+    const statName = canonical[cmd.name] || cmd.name;
     if (!message.fromMe) {
         if (pendingOf(who) >= config.maxPendingPerUser) {
+            stats.record({ command: statName, failure: 'fila' });
             await react(message, '✋');
             // Avisa uma vez só, para o aviso não virar spam também
             if (!warned.has(who)) {
@@ -637,6 +689,7 @@ client.on('message_create', async (message) => {
             return;
         }
         if (queue.length >= config.maxQueue) {
+            stats.record({ command: statName, failure: 'fila' });
             await react(message, '😵');
             await reply(message, '😵 Estou com muitos pedidos agora. Tente de novo daqui a pouco.').catch(() => {});
             return;
@@ -653,11 +706,27 @@ client.on('message_create', async (message) => {
         await reply(message, `⏳ Na fila: ${ahead} pedido${ahead > 1 ? 's' : ''} na sua frente.`).catch(() => {});
     }
 
+    // Tempos para as estatísticas: quanto esperou na fila e quanto levou para processar
+    let startedWork = 0;
+    const timing = () => {
+        const end = Date.now();
+        const begin = startedWork || started;
+        return { ms: end - begin, waitedMs: begin - started };
+    };
+
     try {
-        await enqueue(() => commands[cmd.name](message, cmd.raw), who);
+        await enqueue(() => {
+            startedWork = Date.now();
+            return commands[cmd.name](message, cmd.raw);
+        }, who);
+        stats.record({ command: statName, ...timing() });
         await react(message, '✅');
         console.log(`Pronto em ${((Date.now() - started) / 1000).toFixed(1)}s`);
     } catch (err) {
+        const failure = err instanceof UserError ? 'usuario'
+            : (err instanceof conv.FfmpegTimeoutError || err instanceof JobTimeoutError) ? 'tempo'
+                : 'interno';
+        stats.record({ command: statName, failure, ...timing() });
         await react(message, '❌');
         if (err instanceof UserError) {
             await reply(message, err.message).catch(() => {});
@@ -677,6 +746,7 @@ client.on('message_create', async (message) => {
 let reconnecting = false;
 client.on('disconnected', async (reason) => {
     isReady = false;
+    setState('desconectado');
     if (reconnecting) return;
     reconnecting = true;
     stopWatchdog();
@@ -685,6 +755,47 @@ client.on('disconnected', async (reason) => {
     try { await client.destroy(); } catch (_) { /* navegador já fechado */ }
     reconnecting = false;
     start();
+});
+
+// ---------------------------------------------------------------------------
+// Painel web (só liga com PANEL_PASSWORD; veja src/panel/server.js)
+// ---------------------------------------------------------------------------
+
+const toEntry = (e) => e && { name: e.name, until: e.until, remaining: access.formatRemaining(e) };
+
+panel.start({
+    status: () => {
+        const st = access.status();
+        return {
+            state: bot.state,
+            stateAt: bot.stateAt,
+            qrAt: bot.qr ? bot.qrAt : 0,
+            version: BOT_VERSION,
+            waVersion: bot.waVersion,
+            browser: chromePath,
+            uptimeMs: Math.round(process.uptime() * 1000),
+            memoryMB: Math.round(process.memoryUsage().rss / 1048576),
+            queue: { running, waiting: queue.length, maxConcurrent: config.maxConcurrent, maxQueue: config.maxQueue },
+            access: {
+                global: toEntry(st.global),
+                chats: Object.entries(st.chats).map(([id, e]) => ({ id, ...toEntry(e) })),
+            },
+        };
+    },
+    qr: () => bot.qr,
+    // Conversas mais recentes, para escolher onde ligar o bot
+    listChats: async () => {
+        if (!isReady) throw Object.assign(new Error('o WhatsApp ainda não está conectado'), { status: 409 });
+        const chats = await client.getChats();
+        return chats
+            .filter((c) => c.id && c.id._serialized !== 'status@broadcast')
+            .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+            .slice(0, 60)
+            .map((c) => ({ id: c.id._serialized, name: c.name || c.id.user, isGroup: !!c.isGroup }));
+    },
+    access,
+    stats,
+    logs,
 });
 
 // ---------------------------------------------------------------------------
@@ -738,6 +849,7 @@ async function start(attempt = 1) {
     const version = applyWebVersion(versions[Math.min(attempt - 1, versions.length - 1)]);
     console.log(`Navegador: ${chromePath || 'Chromium do puppeteer'} | WhatsApp Web: ${version}`);
     isReady = false;
+    setState('iniciando');
     startWatchdog();
     try {
         await client.initialize();

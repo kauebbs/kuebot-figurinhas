@@ -82,6 +82,15 @@ module.exports = {
     waWebVersionUrl: process.env.WA_WEB_VERSION_URL
         || 'https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}.html',
 
+    // Painel web (status, QR Code, ligar/desligar, estatísticas e logs).
+    // Só liga com PANEL_PASSWORD. Por padrão só aceita conexões do próprio computador
+    // (127.0.0.1); no servidor, acesse por túnel SSH (veja HOSPEDAGEM.md).
+    panel: {
+        password: process.env.PANEL_PASSWORD || '',
+        port: Number(process.env.PANEL_PORT || 3000),
+        host: process.env.PANEL_HOST || '127.0.0.1',
+    },
+
     // HEADLESS=false mostra a janela do navegador (útil para descobrir problemas)
     headless: (process.env.HEADLESS || 'true').toLowerCase() !== 'false',
 

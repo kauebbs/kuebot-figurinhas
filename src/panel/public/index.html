@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>kuebot · painel</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<!-- Login -->
+<main id="login" class="login" hidden>
+  <form id="login-form" class="card login-card">
+    <h1>🤖 kuebot</h1>
+    <p class="muted">Painel de controle</p>
+    <label for="password">Senha do painel</label>
+    <input id="password" type="password" autocomplete="current-password" required autofocus>
+    <button type="submit" class="btn primary">Entrar</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+</main>
+
+<!-- Painel -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand">🤖 <strong>kuebot</strong> <span class="muted">painel</span></div>
+    <span id="state-pill" class="pill"><span class="dot"></span><span id="state-label">carregando…</span></span>
+    <button id="logout" class="btn ghost">Sair</button>
+  </header>
+
+  <main class="grid">
+    <!-- QR Code -->
+    <section id="qr-card" class="card span-all qr-card" hidden>
+      <div>
+        <h2>Conecte o WhatsApp do bot</h2>
+        <ol class="steps">
+          <li>No celular do <strong>número do bot</strong>, abra o WhatsApp.</li>
+          <li>Toque em <strong>⋮ → Aparelhos conectados → Conectar um aparelho</strong>.</li>
+          <li>Aponte a câmera para o código ao lado.</li>
+        </ol>
+        <p class="muted">O código muda sozinho a cada poucos segundos.</p>
+      </div>
+      <img id="qr-img" alt="QR Code para conectar o WhatsApp do bot" width="260" height="260">
+    </section>
+
+    <!-- Números principais -->
+    <section class="tiles span-all" aria-label="Resumo">
+      <div class="card tile">
+        <div class="tile-label">Ligado há</div>
+        <div class="tile-value" id="t-uptime">–</div>
+        <div class="tile-sub" id="t-version">–</div>
+      </div>
+      <div class="card tile">
+        <div class="tile-label">Fila agora</div>
+        <div class="tile-value" id="t-queue">–</div>
+        <div class="tile-sub" id="t-queue-sub">–</div>
+      </div>
+      <div class="card tile">
+        <div class="tile-label">Pedidos hoje</div>
+        <div class="tile-value" id="t-today">–</div>
+        <div class="tile-sub" id="t-today-sub">–</div>
+      </div>
+      <div class="card tile">
+        <div class="tile-label">Memória do bot</div>
+        <div class="tile-value" id="t-mem">–</div>
+        <div class="tile-sub" id="t-browser">–</div>
+      </div>
+    </section>
+
+    <!-- Onde está ligado -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Onde o bot está ligado</h2>
+      </div>
+      <ul id="access-list" class="rows"></ul>
+      <form id="access-form" class="access-form">
+        <label for="chat-select">Ligar em</label>
+        <div class="row-inputs">
+          <select id="chat-select">
+            <option value="*">🌐 Todos os chats</option>
+          </select>
+          <button type="button" id="load-chats" class="btn ghost small">Carregar conversas</button>
+        </div>
+        <div class="row-inputs">
+          <select id="minutes-select" aria-label="Por quanto tempo">
+            <option value="">até desligar</option>
+            <option value="30">por 30 min</option>
+            <option value="60">por 1 hora</option>
+            <option value="120">por 2 horas</option>
+            <option value="1440">por 1 dia</option>
+            <option value="10080">por 7 dias</option>
+          </select>
+          <button type="submit" class="btn primary">Ligar</button>
+        </div>
+      </form>
+      <button id="off-all" class="btn danger ghost small">Desligar em todos os chats</button>
+    </section>
+
+    <!-- Comandos -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Comandos mais usados</h2>
+        <span class="muted small" id="stats-since"></span>
+      </div>
+      <table class="cmd-table">
+        <thead>
+          <tr><th scope="col">Comando</th><th scope="col">Pedidos</th><th scope="col" class="num">Sucesso</th><th scope="col" class="num">Tempo médio</th></tr>
+        </thead>
+        <tbody id="cmd-body"></tbody>
+      </table>
+      <p id="cmd-empty" class="muted empty">Nenhum pedido ainda.</p>
+    </section>
+
+    <!-- Uso por hora -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Pedidos por hora do dia</h2>
+        <span class="muted small" id="hours-peak"></span>
+      </div>
+      <div id="hours-chart" class="columns" role="img"></div>
+      <div id="hours-axis" class="axis"></div>
+    </section>
+
+    <!-- Últimos 14 dias -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Pedidos nos últimos 14 dias</h2>
+        <span class="muted small" id="days-total"></span>
+      </div>
+      <div id="days-chart" class="columns" role="img"></div>
+      <div id="days-axis" class="axis"></div>
+    </section>
+
+    <!-- Últimos pedidos -->
+    <section class="card">
+      <div class="card-head"><h2>Últimos pedidos</h2></div>
+      <ul id="recent-list" class="rows compact"></ul>
+      <p id="recent-empty" class="muted empty">Nenhum pedido desde que o bot ligou.</p>
+    </section>
+
+    <!-- Logs -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Logs</h2>
+        <label class="check small"><input type="checkbox" id="only-problems"> só avisos e erros</label>
+      </div>
+      <pre id="logs" class="logs" tabindex="0" aria-live="off"></pre>
+    </section>
+  </main>
+</div>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -256,10 +256,32 @@ O kuebot foi feito para rodar no seu **número pessoal** sem que qualquer pessoa
 | `!ligar tudo` | Liga em **todos os chats** (também aceita tempo: `!ligar tudo 1h`) |
 | `!desligar` · `!desligar tudo` | Desliga neste chat · em todos |
 | `!status` | Mostra onde está ligado e por quanto tempo |
+| `!stats` | Estatísticas de uso: pedidos de hoje, comandos mais usados, falhas e horário de pico |
 
 - Nos chats desligados, comandos de outras pessoas são **ignorados em silêncio**.
 - **Seus** comandos funcionam em qualquer chat, mesmo com o bot desligado (`OWNER_ALWAYS_ALLOWED=false` muda isso).
 - O que está ligado fica salvo em `bot-estado.json` (na pasta de dados, `BOT_DATA_DIR`) e continua igual depois de reiniciar.
+
+---
+
+## Painel web
+
+Um painel no navegador para acompanhar e controlar o bot:
+
+- **QR Code na tela**, sem precisar do terminal
+- **Onde o bot está ligado**, com botões para ligar e desligar em cada conversa
+- **Fila, memória e tempo ligado** ao vivo
+- **Estatísticas:** comandos mais usados, taxa de sucesso, tempo médio, pedidos por hora e por dia
+- **Logs** do bot
+
+Para ligar, defina uma senha e inicie o bot:
+```bash
+set PANEL_PASSWORD=uma-senha-forte&& npm start
+```
+Depois abra **http://localhost:3000** e entre com a senha.
+
+- Por segurança, o painel só aceita conexões **do próprio computador**. No servidor, use um túnel SSH (veja o [HOSPEDAGEM.md](HOSPEDAGEM.md#painel-web-no-servidor-opcional)).
+- As estatísticas guardam **só contagens e tempos**: nada do conteúdo das mensagens e nenhum número de telefone. Ficam em `estatisticas.json`, na pasta de dados.
 
 ---
 
@@ -313,6 +335,9 @@ $env:STICKER_AUTHOR="MeuNome"; $env:STICKER_NAME="MeuPack"; npm start
 | `MAX_MEDIA_MB` | `30` | Mídias maiores que isso são recusadas antes de baixar (MB) |
 | `FFMPEG_TIMEOUT_MS` | `90000` | Tempo máximo de cada conversão do FFmpeg (ms) |
 | `JOB_TIMEOUT_MS` | `300000` | Tempo máximo de um pedido inteiro (ms) |
+| `PANEL_PASSWORD` | vazio (painel desligado) | Senha do painel web; sem ela o painel não liga |
+| `PANEL_PORT` | `3000` | Porta do painel web |
+| `PANEL_HOST` | `127.0.0.1` | Endereço do painel (`127.0.0.1` = só este computador) |
 | `LOW_MEMORY` | `false` | `true` deixa o navegador mais econômico (servidores com 1 GB) |
 | `WA_WEB_VERSION` | versões fixadas | Versão do WhatsApp Web (várias separadas por vírgula) ou `latest` |
 | `LOAD_TIMEOUT_MS` | `60000` | Quanto esperar o WhatsApp Web carregar antes de tentar de novo (ms) |
@@ -408,7 +433,10 @@ src/
 ├── soundsticker.js   🔊 envio da figurinha com som pelo WhatsApp Web
 ├── myinstants.js     🔗 download seguro de sons (só myinstants.com, HTTPS)
 ├── parse.js          🔤 leitura dos comandos e opções
-└── access.js         🔐 onde o bot está ligado (só o dono)
+├── access.js         🔐 onde o bot está ligado (só o dono)
+├── stats.js          📊 estatísticas de uso (só contagens e tempos)
+├── logbuffer.js      📜 últimas linhas do log, para o painel
+└── panel/            🖥️  painel web (servidor, QR Code em SVG e a página)
 deploy/setup-servidor.sh  ☁️  instala tudo num servidor Linux
 ecosystem.config.js       ♻️  pm2 para manter o bot no ar
 docs/SPRINTS.md           🗺️  planejamento por sprints e roteiros de teste

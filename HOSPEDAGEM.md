@@ -140,6 +140,29 @@ Rode estes comandos no terminal SSH:
 
 ---
 
+## Painel web no servidor (opcional)
+
+O painel mostra o estado do bot, o QR Code, onde ele está ligado, as estatísticas e os logs, tudo pelo navegador. Ele só funciona com uma senha.
+
+**1. Ligue o painel** (no terminal SSH, troque a senha):
+```bash
+cd ~/StickerWPPmaker
+export PANEL_PASSWORD='uma-senha-forte-aqui'
+pm2 restart ecosystem.config.js --update-env && pm2 save
+```
+
+**2. Abra pelo seu PC.** Por segurança, o painel só aceita conexões vindas do próprio servidor. Para usar do seu PC, abra um **túnel SSH**. Isso precisa do [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) instalado no PC:
+```bash
+gcloud compute ssh NOME-DA-MAQUINA --zone ZONA-DA-MAQUINA -- -L 3000:localhost:3000
+```
+Enquanto essa janela estiver aberta, acesse **http://localhost:3000** no navegador do PC.
+
+> ⚠️ **Não abra a porta do painel para a internet** (`PANEL_HOST=0.0.0.0` + regra de firewall). O painel usa HTTP sem criptografia, então a senha passaria aberta pela rede. Use o túnel.
+
+> 💡 Com o painel ligado, dá para escanear o QR Code pelo navegador em vez do terminal (passo 5).
+
+---
+
 ## Problemas comuns
 
 <details>
